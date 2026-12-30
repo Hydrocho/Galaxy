@@ -519,3 +519,81 @@ button:disabled {
     bottom: 8px;
   }
 }
+#equator {
+  position: fixed;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed #8de3ffbf;
+  pointer-events: none;
+}
+#equator span {
+  position: absolute;
+  left: 16px;
+  bottom: 6px;
+  color: #afeaff;
+  font-size: 12px;
+  background: #08162acc;
+  padding: 4px 9px;
+  border-radius: 5px;
+}
+#eye-controls {
+  top: 92px;
+  width: 314px;
+  padding: 12px;
+  background: #08101deb;
+}
+#eye-controls > div {
+  margin: 0;
+  gap: 4px;
+}
+#eye-controls button {
+  flex: 1;
+  padding: 6px 2px;
+  min-height: 34px;
+  white-space: nowrap;
+}
+#eye-controls button[aria-pressed='true'] {
+  background: #224970;
+  color: white;
+  border-color: #7ecbfa;
+}
+#photo-info {
+  font-size: 11px;
+  color: #c2d5ef;
+  margin: 8px 0;
+}
+#eye-controls label {
+  min-height: 32px;
+}
+@media (max-width: 700px) {
+  #eye-controls {
+    top: 90px;
+    right: 12px;
+    width: min(314px, calc(100vw - 24px));
+    padding: 8px;
+  }
+  body:has(#eye-controls:not([hidden])) .view-tag {
+    display: none;
+  }
+  #eye-controls label {
+    min-height: 28px;
+  }
+}
+@media (max-height: 600px) {
+  #eye-controls {
+    top: 68px;
+    padding: 6px;
+    width: 280px;
+  }
+  #eye-controls button {
+    min-height: 28px;
+    font-size: 10px;
+  }
+  #eye-controls label {
+    min-height: 24px;
+  }
+  #photo-info {
+    margin: 4px 0;
+    font-size: 10px;
+  }
+}

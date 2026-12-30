@@ -1,7 +1,14 @@
 'use strict';
 (function () {
   const $ = (s) => document.querySelector(s);
-  let flight = null;
+  let flight = null,
+    skyPhoto,
+    photoState = 'idle',
+    preferPhoto = true,
+    showPlane = false,
+    lastPanel = '';
+  const intro = $('.title p:last-child').textContent;
+  const note = $('.caption small').textContent;
   let scene,
     camera,
     renderer,
@@ -131,6 +138,7 @@
       marker.add(ring);
       marker.userData.ring = ring;
       scene.add(marker);
+      skyPhoto = createPhotoSky(camera, sun);
       installEyeControls();
       document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
       $('#rotate').onclick = () => {
@@ -183,6 +191,7 @@
     camera.fov = eyeMode ? 75 : 48;
     frameView();
     if (eyeMode) {
+      if (preferPhoto) requestPhoto();
       transition = null;
       eyeYaw = 0;
       eyePitch = 0;
@@ -262,6 +271,17 @@
   }
   function installEyeControls() {
     const canvas = renderer.domElement;
+    $('#photo-mode').onclick = () => {
+      preferPhoto = true;
+      requestPhoto();
+    };
+    $('#model-mode').onclick = () => {
+      preferPhoto = false;
+    };
+    $('#plane').onclick = () => {
+      showPlane = !showPlane;
+      $('#plane').setAttribute('aria-pressed', String(showPlane));
+    };
     canvas.addEventListener('pointerdown', (e) => {
       if (!eyeMode) return;
       if (flight) updateEye();
@@ -307,6 +327,7 @@
     };
     for (const [id, yaw, pitch] of [
       ['look-center', 0, 0],
+      ['look-along', Math.PI / 2, 0],
       ['look-out', Math.PI, 0],
       ['look-up', 0, (Math.PI * 89) / 180],
     ])
@@ -316,6 +337,61 @@
         eyePitch = pitch;
         updateEye();
       };
+  }
+  function requestPhoto() {
+    if (photoState === 'loading' || photoState === 'ready') return;
+    photoState = 'loading';
+    skyPhoto.load().then(
+      () => {
+        photoState = 'ready';
+      },
+      () => {
+        photoState = 'failed';
+      },
+    );
+  }
+  function updatePanel(photo) {
+    const line = $('#equator');
+    const offset = Math.tan(eyePitch) / Math.tan((camera.fov * Math.PI) / 360);
+    line.hidden = !eyeMode || !showPlane || !!flight || Math.abs(offset) > 1;
+    if (!line.hidden) line.style.top = 50 + offset * 50 + '%';
+    const direction =
+      Math.abs(eyePitch) > 0.75
+        ? 'pole'
+        : Math.abs(eyeYaw) > 2.35
+          ? 'outer'
+          : Math.abs(eyeYaw) > 0.78
+            ? 'along'
+            : 'center';
+    const panel = eyeMode ? [direction, photoState, preferPhoto, photo, !!flight].join('/') : 'outside';
+    if (panel === lastPanel) return;
+    lastPanel = panel;
+    $('.settings').hidden = photo;
+    $('.title p:last-child').textContent = eyeMode
+      ? '같은 방향에서 실제 사진과 모형을 비교해 보세요.'
+      : intro;
+    $('.caption small').textContent = photo
+      ? '지구에서 촬영한 전천 사진 · 육안으로 보는 밝기와 색은 다를 수 있습니다.'
+      : note;
+    if (!eyeMode) return;
+    $('#photo-mode').setAttribute('aria-pressed', String(preferPhoto));
+    $('#model-mode').setAttribute('aria-pressed', String(!preferPhoto));
+    $('#photo-info').textContent = photo
+      ? '사진 © ESO/S. Brunier · CC BY 4.0 · 구면 투영'
+      : preferPhoto && photoState === 'failed'
+        ? '사진을 열 수 없어 모형을 표시합니다. 실제 은하수를 눌러 재시도하세요.'
+        : preferPhoto && flight
+          ? '태양계로 이동 중…'
+          : preferPhoto
+            ? '전천 사진 불러오는 중 · 모형 표시 중'
+            : '모형에서만 성간먼지를 끄고 켤 수 있어요.';
+    $('#view-tag').textContent = photo ? '태양계 시점 · 전천 사진' : '태양계 시점 · 3D 모형';
+    $('#description').textContent = {
+      center: '은하 중심 쪽의 밝은 별빛과 그 앞을 가리는 어두운 먼지 구름을 찾아보세요.',
+      along: '원반을 따라 시선을 돌려 보세요. 밝은 띠가 어느 방향까지 이어지나요?',
+      outer: '은하 중심의 반대쪽입니다. 중심 쪽과 비교하면 별빛의 밝기와 띠의 폭이 어떻게 달라지나요?',
+      pole: '원반에서 멀어지는 방향입니다. 은하수의 밝은 띠가 시야에서 사라지는 이유는 무엇일까요?',
+    }[direction];
   }
   function resize() {
     frameView();
@@ -358,7 +434,9 @@
       }
     } else controls.update();
     marker.userData.ring.quaternion.copy(camera.quaternion);
-    draw(eyeMode, time);
+    const photo = eyeMode && !flight && preferPhoto && photoState === 'ready';
+    updatePanel(photo);
+    draw(eyeMode, time, photo ? skyPhoto : null);
     const p = sun.clone().project(camera),
       label = $('#sun-label');
     label.hidden = eyeMode || p.z > 1 || p.z < -1 || Math.abs(p.x) > 0.96 || Math.abs(p.y) > 0.96;

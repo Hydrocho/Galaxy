@@ -24,6 +24,19 @@ function createGalaxyRenderer(renderer, scene, camera, data, compact) {
     dust: { value: 1 },
     eye: { value: 0 },
   };
+  // Use the same dust clouds for diffuse light and individual stars.
+  const extinction = `
+  float extinction(vec3 p,float column,out float n){
+    vec2 q=p.xz+vec2(.63,-.47)*p.y;
+    n=texture2D(grain,q*.007).r*.54+texture2D(grain,q*.021).g*.31+texture2D(grain,q*.064).b*.15;
+    float broad=texture2D(grain,p.xz*.00054).b-.5;
+    float warp=texture2D(grain,p.xz*.0024+vec2(broad*.008)).r-.5;
+    float h=abs(p.y+(n-.5)*1.3+1.65*broad+1.15*warp);
+    float cloud=texture2D(grain,vec2(p.x+p.z*.46,p.y*1.35+p.z*.16)*.0021+warp*.009).g;
+    float clumps=.18+2.7*smoothstep(.28,.85,cloud*.64+n*.36);
+    return column*clumps*exp(-h*1.48)*(.065+6.5*n*n*n);
+  }
+  `;
   const target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const sky = new THREE.Scene();
   const quad = new THREE.Mesh(
@@ -41,6 +54,7 @@ function createGalaxyRenderer(renderer, scene, camera, data, compact) {
  uniform sampler2D field,grain;
  uniform vec2 lens;
  uniform float steps,dust,eye,shift;
+ ${extinction}
   void main(){
   vec3 ro=basis[3].xyz,rd=mat3(basis)*normalize(vec3((screen-vec2(0.,shift))*lens,-1.));
   vec3 inv=1./(rd+vec3(.000001)),halfBox=vec3(100.,15.,100.);
@@ -60,16 +74,14 @@ function createGalaxyRenderer(renderer, scene, camera, data, compact) {
     vec3 p=ro+rd*t;
     vec4 f=texture2D(field,p.xz*.005+.5);
     float y=abs(p.y);
-    vec2 q=p.xz+vec2(.63,-.47)*p.y;
-    float n=texture2D(grain,q*.007).r*.54+texture2D(grain,q*.021).g*.31+texture2D(grain,q*.064).b*.15;
-    float h=abs(p.y+(n-.5)*1.24+.38*(texture2D(grain,q*.0018).b-.5));
-    float tau=dust*dt*f.b*exp(-h*1.63)*(.065+6.5*n*n*n);
+    float n;
+    float tau=dust*dt*extinction(p,f.b,n);
     vec3 trans=exp(-tau*vec3(.76,1.,1.29));
     vec3 sq=p*p;
     float bulge=exp(-dot(sq,vec3(.007,.026,.011)));
     float bar=exp(-dot(sq,vec3(.0018,.106,.037)));
     float core=exp(-dot(sq,vec3(.067,.19,.087)));
-    vec3 emit=vec3(1.,.68,.39)*(.125*bulge+.17*bar+.56*core);
+    vec3 emit=vec3(1.,.76,.55)*(.125*bulge+.17*bar+.56*core);
     emit+=vec3(.86,.84,1.)*f.r*(.15*exp(-y*.66)+.012*exp(-y*.24));
     emit+=(vec3(.42,.65,1.)*f.g*.39+vec3(1.,.13,.32)*f.a*.43)*exp(-y*1.1)*(.36+1.35*n);
     light+=through*sqrt(trans)*emit*dt;
@@ -103,7 +115,10 @@ function createGalaxyRenderer(renderer, scene, camera, data, compact) {
  attribute float diameter;
  attribute vec3 tint;
  uniform float pixel,dust,eye;
- uniform sampler2D field;
+ uniform sampler2D field,grain;
+ #if MAX_VERTEX_TEXTURE_IMAGE_UNITS > 1
+ ${extinction}
+ #endif
  varying vec3 flux;
  void main(){
   vec4 v=modelViewMatrix*vec4(position,1.);
@@ -113,11 +128,12 @@ function createGalaxyRenderer(renderer, scene, camera, data, compact) {
   float size=diameter*pixel*clamp(220./d,.55,mix(5.,2.7,eye));
   gl_PointSize=max(1.,size);
   float tau=0.;
-  #if MAX_VERTEX_TEXTURE_IMAGE_UNITS > 0
+  #if MAX_VERTEX_TEXTURE_IMAGE_UNITS > 1
   float span=min(d, (abs(position.y)+3.)*d/(abs(ray.y)+.01));
   for(int j=0;j<6;j++){
     vec3 p=position+ray*((float(j)+.5)/6.*span/d);
-    tau+=texture2D(field,p.xz*.005+.5).b*exp(-abs(p.y)*1.92)*span/6.;
+    float n;
+    tau+=extinction(p,texture2D(field,p.xz*.005+.5).b,n)*span/6.;
   }
   #endif
   flux=tint*exp(-dust*tau*vec3(.47,.65,.84))*min(1.,size*size)*mix(.24,.58,eye)*mix(.28,1.,smoothstep(5.,27.,length(position)))*mix(.5,1.,smoothstep(0.,.4,abs(cameraPosition.y)/max(1.,length(cameraPosition)))+eye*.25);
@@ -136,7 +152,7 @@ function createGalaxyRenderer(renderer, scene, camera, data, compact) {
   let last = '',
     movingUntil = 0,
     quality = compact ? 0.56 : 0.8;
-  return function draw(eyeMode, time) {
+  return function draw(eyeMode, time, photo) {
     const mode = document.querySelector('#quality').value;
     const opacity = document.querySelector('#dust').checked ? 1 : 0;
     const key = [
@@ -148,9 +164,16 @@ function createGalaxyRenderer(renderer, scene, camera, data, compact) {
       mode,
       opacity,
       eyeMode,
+      Boolean(photo),
     ].join(',');
     const changed = key !== last;
     if (!changed && (!movingUntil || time < movingUntil)) return;
+    if (photo) {
+      if (changed) photo.draw(renderer);
+      last = key;
+      movingUntil = 0;
+      return;
+    }
     const settled = !changed || !last;
     if (changed && last && mode === 'auto' && time < movingUntil) {
       const elapsed = time - (movingUntil - 180);

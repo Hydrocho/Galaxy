@@ -9,10 +9,12 @@
     <script defer src="vendor/OrbitControls.js"></script>
     <script defer src="galaxy-model.js"></script>
     <script defer src="galaxy-renderer.js"></script>
+    <script defer src="photo-sky.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
     <div id="universe" aria-label="회전하고 확대할 수 있는 우리 은하 3차원 모형"></div>
+    <div id="equator" hidden><span>은하면</span></div>
     <div id="sun-label" hidden>태양계 <span>약 2만 6천 광년</span></div>
     <header>
       <div class="glass title">
@@ -34,10 +36,15 @@
     </header>
     <div class="view-tag" id="view-tag" role="status">전체 모습</div>
     <section id="eye-controls" class="glass" hidden aria-label="태양 원점 관찰 방향">
-      <strong>관측 원점: 태양 (0, 0, 0)</strong>
+      <div class="modes">
+        <button id="photo-mode" aria-pressed="true">실제 은하수</button
+        ><button id="model-mode" aria-pressed="false">3D 모형</button
+        ><button id="plane" aria-pressed="false">은하면 표시</button>
+      </div>
+      <p id="photo-info" role="status"></p>
       <div>
-        <button id="look-center">은하 중심 방향</button><button id="look-out">반대 방향</button
-        ><button id="look-up">원반 위쪽</button>
+        <button id="look-center">은하 중심</button><button id="look-along">옆 방향 90°</button
+        ><button id="look-out">반대쪽</button><button id="look-up">원반 위</button>
       </div>
       <label
         >좌우 회전 <input id="yaw" type="range" min="-180" max="180" value="0" /><output id="yaw-value"
@@ -49,7 +56,7 @@
           >0°</output
         ></label
       >
-      <small>위치는 고정됩니다. 드래그로 시선만 돌리세요.</small>
+      <small>드래그로 시선 회전 · 휠이나 두 손가락으로 확대</small>
     </section>
     <div id="error" class="glass error" hidden role="alert">
       3D 화면을 시작하지 못했습니다. WebGL을 지원하는 브라우저에서 index.html을 열어 주세요.
@@ -65,7 +72,7 @@
         <button data-view="top" aria-pressed="false">위에서 보기</button>
         <button data-view="side" aria-pressed="false">옆에서 보기</button>
         <button data-view="sun" class="sun" aria-pressed="false">태양계 위치</button>
-        <button data-view="sun-eye" class="sun" aria-pressed="false">태양에서 바라보기</button>
+        <button data-view="sun-eye" class="sun" aria-pressed="false">태양계에서 보기</button>
         <span class="divider"></span><button id="rotate" aria-pressed="false">자동 회전 시작</button>
         <button id="zoom-in" aria-label="확대">＋</button><button id="zoom-out" aria-label="축소">−</button>
       </div>

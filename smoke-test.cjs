@@ -32,6 +32,11 @@ for (const [, path] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
   assert.ok(fs.existsSync(path));
 }
 assert.ok(!/블랙홀|퀴즈|항법|guided.js/.test(html + app));
+const packed = fs.readFileSync('sky-photo.js', 'utf8');
+const jpg = Buffer.from(packed.split('base64,')[1].split("'")[0], 'base64');
+assert.equal(jpg.readUInt16BE(0), 0xffd8);
+assert.equal(jpg.readUInt16BE(jpg.length - 2), 0xffd9);
+assert.ok(html.includes('photo-sky.js') && app.includes('ESO/S. Brunier'));
 const THREE = require('./vendor/three.min.js'),
   geometry = new THREE.BufferGeometry();
 geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
